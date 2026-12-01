@@ -39,7 +39,12 @@ def generar_texto_groq(prompt_usuario):
     ]
     if not modelos_activos:
         raise RuntimeError("No hay modelos de chat disponibles en la cuenta de Groq.")
-    modelo_groq = next((m for m in modelos_activos if "llama" in m.lower()), modelos_activos[0])
+    # Preferir modelos grandes (mejor calidad); si no hay, cualquier llama; si no, el primero
+    preferidos = ["llama-3.3-70b", "gpt-oss-120b", "llama-3.1-70b", "70b"]
+    modelo_groq = next(
+        (m for p in preferidos for m in modelos_activos if p in m.lower()),
+        next((m for m in modelos_activos if "llama" in m.lower()), modelos_activos[0]),
+    )
 
     completion = client.chat.completions.create(
         model=modelo_groq,
@@ -47,10 +52,11 @@ def generar_texto_groq(prompt_usuario):
             {"role": "system", "content": "Eres un Jefe de Mantenimiento Industrial con 20 años de experiencia en plantas de manufactura automatizada. Respondes en español, de forma técnica, precisa y accionable."},
             {"role": "user", "content": prompt_usuario},
         ],
-        temperature=0.5,
-        max_tokens=1024,
+        temperature=0.3,
+        max_tokens=2048,
     )
-    return completion.choices[0].message.content, modelo_groq
+    truncado = completion.choices[0].finish_reason == "length"
+    return completion.choices[0].message.content, modelo_groq, truncado
 
 
 # --- Modelo (única dependencia de datos: el .pkl) ---
@@ -110,13 +116,19 @@ if st.button("Evaluar Maquinaria", type="primary"):
         folio = f"OT-{datetime.now():%Y%m%d}-{uuid.uuid4().hex[:4].upper()}"
         urgencia = "URGENTE: incluye protocolo de paro inmediato" if estado == 2 else "PREVENTIVA programada"
         prompt = (f"Lecturas de la máquina:\n{lecturas}\n\nGenera una Orden de Trabajo {urgencia} en Markdown "
-                  f"con exactamente estas secciones: **Folio** (usa {folio}), **Diagnóstico**, "
-                  "**Acciones Técnicas** (3 acciones numeradas) y **Equipo de Seguridad (EPP)**.")
+                  f"con exactamente estas 4 secciones: **Folio** (usa {folio}), **Diagnóstico**, "
+                  "**Acciones Técnicas** (3 acciones numeradas, específicas a estas lecturas) y "
+                  "**Equipo de Protección Personal (EPP)** (lista de equipo concreto: casco, guantes dieléctricos, etc.). "
+                  "Sé conciso: máximo 2 líneas por punto. Termina la orden completa, sin cortar.")
     try:
         with st.spinner("Generando documento con Groq..."):
-            texto, modelo_groq = generar_texto_groq(prompt)
+            texto, modelo_groq, truncado = generar_texto_groq(prompt)
         st.caption(f"⚡ Modelo Groq: `{modelo_groq}`")
         st.markdown(texto)
+        if truncado:
+            st.warning("⚠️ La respuesta se cortó por límite de longitud. Vuelve a pulsar Evaluar.")
+        st.download_button("📥 Descargar documento (.md)", texto,
+                           file_name="orden_trabajo.md", mime="text/markdown")
     except Exception as e:
         st.warning("⚠️ No se pudo generar el documento con Groq (clave inválida, límite de peticiones o sin conexión). "
                    "El diagnóstico de Machine Learning anterior sigue siendo válido.")
