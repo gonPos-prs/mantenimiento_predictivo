@@ -53,7 +53,7 @@ def generar_texto_groq(prompt_usuario):
             {"role": "user", "content": prompt_usuario},
         ],
         temperature=0.3,
-        max_tokens=2048,
+        max_tokens=4096,
     )
     truncado = completion.choices[0].finish_reason == "length"
     return completion.choices[0].message.content, modelo_groq, truncado
@@ -119,7 +119,9 @@ if st.button("Evaluar Maquinaria", type="primary"):
                   f"con exactamente estas 4 secciones: **Folio** (usa {folio}), **Diagnóstico**, "
                   "**Acciones Técnicas** (3 acciones numeradas, específicas a estas lecturas) y "
                   "**Equipo de Protección Personal (EPP)** (lista de equipo concreto: casco, guantes dieléctricos, etc.). "
-                  "Sé conciso: máximo 2 líneas por punto. Termina la orden completa, sin cortar.")
+                  "Sé detallado y profesional: el Diagnóstico en un párrafo de 4 a 6 líneas que explique qué indica cada lectura; "
+                  "cada acción técnica con 3 a 4 líneas (qué hacer, con qué herramienta y cómo verificar). "
+                  "Termina la orden completa, sin cortar ninguna sección.")
     try:
         with st.spinner("Generando documento con Groq..."):
             texto, modelo_groq, truncado = generar_texto_groq(prompt)
@@ -127,8 +129,6 @@ if st.button("Evaluar Maquinaria", type="primary"):
         st.markdown(texto)
         if truncado:
             st.warning("⚠️ La respuesta se cortó por límite de longitud. Vuelve a pulsar Evaluar.")
-        st.download_button("📥 Descargar documento (.md)", texto,
-                           file_name="orden_trabajo.md", mime="text/markdown")
     except Exception as e:
         st.warning("⚠️ No se pudo generar el documento con Groq (clave inválida, límite de peticiones o sin conexión). "
                    "El diagnóstico de Machine Learning anterior sigue siendo válido.")
